@@ -1,132 +1,136 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import axios from "axios";
-import Clipboard from "clipboard";
 import Heading from "./components/Heading";
 import SubHeading from "./components/SubHeading";
 import Spinner from "./components/Spinner";
 
 const App = () => {
+  const [file, setFile] = useState(null);
   const [text, setText] = useState("");
-  const [selectedImage, setSelectedImage] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [copied, setCopied] = useState(false);
   const textareaRef = useRef(null);
 
-  const handleCopyToClipboard = () => {
+  // Copy text to clipboard
+  const handleCopy = () => {
     if (textareaRef.current) {
       textareaRef.current.select();
       document.execCommand("copy");
-      alert("Text copied to clipboard!");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     }
   };
 
-  useEffect(() => {
-    new Clipboard(".copy-btn");
-  }, []);
+  // Handle file selection & preview
+  const handleFileChange = (event) => {
+    const selected = event.target.files[0];
+    if (!selected) return;
 
-  const handleImageChange = (event) => {
-    const file = event.target.files[0];
-    if (file) {
+    setFile(selected);
+    setText("");
+    setCopied(false);
+
+    if (selected.type.startsWith("image/")) {
       const reader = new FileReader();
-      reader.onload = () => {
-        setSelectedImage(reader.result);
-      };
-      reader.readAsDataURL(file);
+      reader.onload = () => setPreview(reader.result);
+      reader.readAsDataURL(selected);
+    } else {
+      setPreview(selected.name); // PDF filename preview
     }
   };
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  // Submit file to backend
+  const handleSubmit = async () => {
+    if (!file) return;
     setLoading(true);
-    alert("Processing image. Please Wait :)");
+    setText("");
+
     const formData = new FormData();
-    formData.append("file", event.target.file.files[0]);
+    formData.append("file", file);
 
     try {
-      const response = await axios.post(
-        `${import.meta.env.VITE_API_URL}/api/extractTextFromImage`,
+      const res = await axios.post(
+        `${import.meta.env.VITE_API_URL}/api/extractTextFromFile`,
         formData,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
-        }
+        { headers: { "Content-Type": "multipart/form-data" } }
       );
-      setText(response.data.text);
+      setText(res.data.text || "");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to extract text. Check console.");
+    } finally {
       setLoading(false);
-    } catch (error) {
-      console.error("Error:", error);
-      setLoading(false); // Ensure loading is set to false in case of an error
     }
   };
 
   return (
-    <div className="flex flex-col justify-center h-screen items-center font-poppins text-xs">
+    <div className="min-h-screen bg-gray-50 p-6 flex flex-col items-center font-poppins">
       <Heading content="ImagineText" />
-      <SubHeading
-        content="Introducing Imagine Text 🌟. Harness TesseractJS to effortlessly
-          convert image text into editable, copyable text. Unleash the power of
-          visualization! 💡📷🔍"
-      />
-      <div className="flex justify-between p-4 rounded bg-gray-300 mt-4 w-2/5 min-h-96">
-        <form
-          onSubmit={handleSubmit}
-          className="flex flex-col items-center justify-between p-2 w-1/2"
-        >
-          <label htmlFor="file" className="font-semibold mb-4">
-            Select Your Image
-          </label>
-          <input
-            type="file"
-            name="file"
-            id="file"
-            className="rounded"
-            onChange={handleImageChange}
-            accept="image/*"
-          />
-          {selectedImage && (
-            <div>
-              <img
-                src={selectedImage}
-                alt="Selected"
-                className="max-w-60 max-h-96 p-2"
-              />
-            </div>
-          )}
-          <button
-            type="submit"
-            className="bg-gray-200 hover:bg-gray-400 text-gray-800 w-1/2 font-semibold py-2 px-4 rounded"
-            disabled={loading}
+      <SubHeading content="Convert images & PDFs to editable text using TesseractJS." />
+
+      <div className="flex flex-col md:flex-row gap-6 mt-6 w-full max-w-5xl">
+        {/* File Upload */}
+        <div className="flex flex-col gap-4 w-full md:w-1/2">
+          <div
+            className="border-2 border-dashed border-gray-300 rounded p-4 w-full flex flex-col items-center justify-center cursor-pointer hover:border-blue-400 transition"
+            onDrop={(e) => {
+              e.preventDefault();
+              if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleFileChange({ target: { files: e.dataTransfer.files } });
+              }
+            }}
+            onDragOver={(e) => e.preventDefault()}
           >
-            Submit
-          </button>
-        </form>
-        <div className="flex flex-col justify-between items-center p-2 w-1/2 h-full">
-          <label htmlFor="text" className="mb-4 font-semibold">
-            Extracted Text:
-          </label>
-          {loading ? (
-            <Spinner />
-          ) : (
-            <div className="flex-grow w-full">
-              <textarea
-                className="resize-none border border-gray-300 rounded-md p-1 w-full h-full"
-                id="text"
-                value={text}
-                readOnly
-                ref={textareaRef}
-                onChange={(e) => setText(e.target.value)}
-              ></textarea>
-            </div>
-          )}
+            <input
+              type="file"
+              accept="image/*,.pdf"
+              className="hidden"
+              id="file-upload"
+              onChange={handleFileChange}
+            />
+            <label htmlFor="file-upload" className="cursor-pointer text-gray-600">
+              {file
+                ? file.type.startsWith("image/")
+                  ? <img src={preview} alt="Preview" className="max-h-48 object-contain rounded" />
+                  : <p>{preview}</p>
+                : <p>Drag & drop a file here, or click to select</p>}
+            </label>
+            {loading && <p className="text-sm text-gray-500 mt-2">Processing...</p>}
+          </div>
 
           <button
-            type="submit"
-            className="copy-btn mt-4 bg-gray-200 hover:bg-gray-400 text-gray-800 w-1/2 font-semibold py-2 px-4 rounded"
-            data-clipboard-target="#text"
-            onClick={handleCopyToClipboard}
+            onClick={handleSubmit}
+            disabled={!file || loading}
+            className="w-full py-2 bg-blue-500 hover:bg-blue-600 text-white font-semibold rounded disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Copy to Clipboard
+            {loading ? "Processing..." : "Extract Text"}
           </button>
+        </div>
+
+        {/* Extracted Text */}
+        <div className="flex flex-col w-full md:w-1/2 relative">
+          <label className="font-semibold mb-2">Extracted Text</label>
+          {loading ? (
+            <div className="h-64 border rounded bg-gray-50 flex justify-center items-center">
+              <Spinner />
+            </div>
+          ) : (
+            <textarea
+              ref={textareaRef}
+              value={text}
+              readOnly
+              className="h-64 w-full border rounded p-2 bg-gray-50 resize-none"
+            />
+          )}
+          {text && !loading && (
+            <button
+              onClick={handleCopy}
+              className="absolute top-2 right-2 px-3 py-1 bg-gray-200 rounded text-sm hover:bg-gray-300"
+            >
+              {copied ? "Copied!" : "Copy"}
+            </button>
+          )}
         </div>
       </div>
     </div>

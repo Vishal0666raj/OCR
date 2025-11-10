@@ -1,7 +1,11 @@
 import React from "react";
 
-const SubHeading = ({ content }: { content: string }) => {
-  return <h2 className="text-lg mb-4 leading- w-2/5 ">{content}</h2>;
+interface SubHeadingProps {
+  content: string;
+}
+
+const SubHeading: React.FC<SubHeadingProps> = ({ content }) => {
+  return <h2 className="text-lg md:text-xl text-gray-700 text-center mb-6">{content}</h2>;
 };
 
 export default SubHeading;
